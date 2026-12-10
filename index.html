@@ -208,6 +208,14 @@
   }
 
 
+  .perfil-up { display: flex; align-items: center; gap: 14px; margin: 8px 0 14px; cursor: pointer; color: var(--oliva-esc); font-weight: 600; }
+  .perfil-up #perfilPrev { width: 68px; height: 68px; border-radius: 50%; background: var(--oliva-claro); border: 2px dashed var(--oliva); display: grid; place-items: center; overflow: hidden; flex: none; font-size: 26px; }
+  .perfil-up #perfilPrev img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .perfil-up em { font-style: normal; }
+  .perfil-up small { display: block; font-weight: 500; color: var(--muted); font-size: 12.5px; }
+  .av { overflow: hidden; }
+  .av img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
   /* Stories */
   #stories { display: flex; gap: 14px; overflow-x: auto; padding: 2px 8px 16px; scrollbar-width: none; }
   #stories::-webkit-scrollbar { display: none; }
@@ -274,6 +282,8 @@
   <div class="folha">
     <h3>Oi! Qual é o seu nome? 👋</h3>
     <p class="sub">Seu nome aparece junto das fotos que você postar.</p>
+    <label class="perfil-up" for="inpPerfil"><span id="perfilPrev"><b>📷</b></span><em>Adicionar foto de perfil<small>Opcional · aparece nos seus posts</small></em></label>
+    <input type="file" id="inpPerfil" accept="image/*">
     <input class="campo" id="inpNome" maxlength="40" placeholder="Ex.: Maria Silva" autocomplete="name">
     <button class="btn grad" id="btnEntrar">Entrar no álbum</button>
   </div>
@@ -362,15 +372,50 @@
     var b = $('btnQuem');
     if (nome) { b.style.display = ''; b.textContent = nome; } else { b.style.display = 'none'; }
   }
-  function pedirNome() { $('inpNome').value = nome; abrir('entrada'); setTimeout(function () { $('inpNome').focus(); }, 200); }
+  function pedirNome() { $('inpNome').value = nome; perfilArq = null; mostrarPrevPerfil(); abrir('entrada'); setTimeout(function () { $('inpNome').focus(); }, 200); }
   $('btnEntrar').onclick = function () {
     var v = $('inpNome').value.trim();
     if (!v) { $('inpNome').focus(); return; }
     nome = v.slice(0, 40); guardar('nomeConvidado', nome);
+    if (perfilArq) { enviarPerfil(perfilArq, nome); perfilArq = null; }
     fechar('entrada'); mostrarNome(); toast('Bem-vindo(a), ' + nome.split(' ')[0] + '! 🎉');
   };
   $('inpNome').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('btnEntrar').click(); });
   $('btnQuem').onclick = pedirNome;
+
+  /* ---------- foto de perfil ---------- */
+  var PERFIL = '[perfil]', perfis = {}, perfilArq = null;
+  function srcPerfil(n, t) { var id = perfis[n]; return /^(blob|data):/.test(id) ? id : thumb(id, t); }
+  function pintarAvatar(el, n) {
+    var id = perfis[n] || '';
+    if (el.dataset.p === id && el.dataset.n === n) return;
+    el.dataset.p = id; el.dataset.n = n; el.textContent = ''; el.style.background = cor(n);
+    if (!id) { el.textContent = iniciais(n); return; }
+    var im = document.createElement('img'); im.alt = ''; im.src = srcPerfil(n, 200);
+    im.onerror = function () { im.remove(); el.textContent = iniciais(n); };
+    el.appendChild(im);
+  }
+  function mostrarPrevPerfil() {
+    var p = $('perfilPrev'); p.innerHTML = '';
+    if (nome && perfis[nome]) { var i = new Image(); i.src = srcPerfil(nome, 200); p.appendChild(i); }
+    else p.innerHTML = '<b>📷</b>';
+  }
+  $('inpPerfil').onchange = function () {
+    var f = this.files && this.files[0]; this.value = '';
+    if (!f) return;
+    perfilArq = f;
+    var p = $('perfilPrev'); p.innerHTML = ''; var i = new Image(); i.src = URL.createObjectURL(f); p.appendChild(i);
+  };
+  function atualizarAvatares() {
+    Object.keys(cards).forEach(function (k) { var c = cards[k]; if (c.av) pintarAvatar(c.av, c.f.nome); });
+    window.__assS = null;
+  }
+  function enviarPerfil(file, n) {
+    perfis[n] = URL.createObjectURL(file); atualizarAvatares();
+    comprimir(file, 360).then(function (b64) { return enviarComTentativas(b64, PERFIL); })
+      .then(function () { setTimeout(function () { carregar(true); }, 800); })
+      .catch(function () { toast('Não consegui enviar a foto de perfil. Tente de novo mais tarde.'); });
+  }
 
   /* ---------- utilidades do feed ---------- */
   function thumb(id, tam) { return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w' + tam; }
@@ -400,7 +445,7 @@
     var el = document.createElement('article'); el.className = 'card';
 
     var head = document.createElement('div'); head.className = 'head';
-    var av = document.createElement('div'); av.className = 'av'; av.textContent = iniciais(f.nome); av.style.background = cor(f.nome);
+    var av = document.createElement('div'); av.className = 'av'; c.av = av; pintarAvatar(av, f.nome);
     var n = document.createElement('b'); n.textContent = f.nome;
     head.appendChild(av); head.appendChild(n);
 
@@ -551,7 +596,7 @@
       var b = document.createElement('button'); b.className = 'st';
       var a = document.createElement('div'); a.className = 'anel';
       var ic = document.createElement('i'); ic.style.background = cor(g.nome);
-      var im = document.createElement('img'); im.alt = ''; im.src = thumb(g.itens[g.itens.length - 1].id, 200);
+      var im = document.createElement('img'); im.alt = ''; im.src = perfis[g.nome] ? srcPerfil(g.nome, 200) : thumb(g.itens[g.itens.length - 1].id, 200);
       im.onerror = function () { im.remove(); ic.textContent = iniciais(g.nome); };
       ic.appendChild(im); a.appendChild(ic); b.appendChild(a);
       var sp = document.createElement('span'); sp.textContent = g.nome.split(' ')[0]; b.appendChild(sp);
@@ -591,12 +636,16 @@
 
   function carregar(silencioso) {
     return run('listarFotos').then(function (todas) {
-      var agora = Date.now(), hist = [];
+      var agora = Date.now(), hist = [], vistos = {};
+      todas.forEach(function (f) {
+        if ((f.legenda || '').indexOf(PERFIL) === 0 && !vistos[f.nome]) { vistos[f.nome] = 1; perfis[f.nome] = f.id; }
+      });
       var fotos = todas.filter(function (f) {
+        if ((f.legenda || '').indexOf(PERFIL) === 0) return false;
         if (ehStory(f)) { if (agora - f.quando < DIA) hist.push(f); return false; }
         return true;
       });
-      var assS = hist.map(function (f) { return f.id; }).join(',');
+      var assS = hist.map(function (f) { return f.id; }).join(',') + '|' + Object.keys(perfis).map(function (k) { return k + perfis[k]; }).join(',');
       if (assS !== window.__assS) { window.__assS = assS; if (!$('sv').classList.contains('on')) desenharStories(hist); }
       fotos.forEach(function (f) {
         var c = cards[f.id];
@@ -610,7 +659,7 @@
       });
       var ass = fotos.map(function (f) { return f.id; }).join(',');
       if (ass !== ultimaAssinatura) { ultimaAssinatura = ass; desenhar(fotos); }
-      fotos.forEach(function (f) { pintar(cards[f.id]); });
+      fotos.forEach(function (f) { pintar(cards[f.id]); if (cards[f.id].av) pintarAvatar(cards[f.id].av, f.nome); });
       $('contador').textContent = fotos.length ? (fotos.length + (fotos.length === 1 ? ' foto no álbum' : ' fotos no álbum')) : '';
     }).catch(function () {
       if (!silencioso) {
@@ -656,12 +705,12 @@
 
   $('btnCancelarPost').onclick = function () { if (enviando) return; fechar('compor'); arquivos = []; $('chkStory').checked = false; };
 
-  function comprimir(file) {
+  function comprimir(file, maxPx) {
     return new Promise(function (resolve, reject) {
       var url = URL.createObjectURL(file);
       var img = new Image();
       img.onload = function () {
-        var MAX = 1600, w = img.naturalWidth, h = img.naturalHeight;
+        var MAX = maxPx || 1600, w = img.naturalWidth, h = img.naturalHeight;
         var escala = Math.min(1, MAX / Math.max(w, h));
         var c = document.createElement('canvas');
         c.width = Math.round(w * escala); c.height = Math.round(h * escala);
