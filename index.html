@@ -236,6 +236,10 @@
   #sv .quem2 { position: absolute; top: calc(24px + env(safe-area-inset-top)); left: 12px; right: 64px; z-index: 2; color: #fff; font-weight: 700; font-size: 15px; text-shadow: 0 1px 6px rgba(0,0,0,.6); }
   #sv .quem2 small { font-weight: 500; opacity: .85; margin-left: 6px; }
   #sv .fechar { position: absolute; top: calc(18px + env(safe-area-inset-top)); right: 12px; z-index: 3; border: 0; background: rgba(255,255,255,.18); color: #fff; width: 40px; height: 40px; border-radius: 50%; font-size: 19px; }
+  .card .del { display: none; margin-left: auto; border: 0; background: #fbeaea; color: #a32; border-radius: 10px; padding: 6px 10px; font-size: 14px; }
+  body.adm .card .del { display: block; }
+  .admdel { display: none; position: absolute; bottom: calc(14px + env(safe-area-inset-bottom)); right: 12px; z-index: 4; border: 0; background: #c0392b; color: #fff; border-radius: 12px; padding: 10px 14px; font-size: 15px; }
+  body.adm .admdel { display: block; }
   #sv img { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
   #sv .leg { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; color: #fff; padding: 40px 18px calc(24px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgba(0,0,0,.65)); font-size: 16px; text-align: center; }
   #sv .t1, #sv .t2 { position: absolute; top: 70px; bottom: 0; z-index: 1; }
@@ -366,6 +370,43 @@
     });
   }
 
+  /* ===== Modo administrador ===== */
+  var SENHA_ADM = '';
+  function admLigar() {
+    var s = window.prompt('Senha do administrador:'); if (!s) return;
+    SENHA_ADM = s; document.body.classList.add('adm');
+    var b = $('svDel');
+    if (!b) {
+      b = document.createElement('button'); b.id = 'svDel'; b.className = 'admdel'; b.textContent = '🗑 Excluir';
+      b.onclick = function () {
+        var g = grupos[gi], f = g && g.itens[si]; if (!f) return;
+        excluirAdm(f.id, function () { fecharStory(); });
+      };
+      $('sv').appendChild(b);
+    }
+    toast('Modo administrador ligado');
+  }
+  function admDesligar() { SENHA_ADM = ''; document.body.classList.remove('adm'); }
+  function excluirAdm(id, depois) {
+    if (!SENHA_ADM) return;
+    if (!window.confirm('Excluir este post do site? Isso não pode ser desfeito pelo site.')) return;
+    run('excluirPost', SENHA_ADM, id).then(function () {
+      toast('Post excluído'); if (depois) depois();
+      try { carregar(true); } catch (e) {}
+    }).catch(function (e) {
+      var m = String(e && e.message || e);
+      if (/Senha/.test(m)) { admDesligar(); toast('Senha incorreta'); } else toast('Não foi possível excluir. Tente de novo.');
+    });
+  }
+  (function () {
+    var n = 0, tm = null;
+    document.addEventListener('click', function (e) {
+      var t = e.target; if (!t || !t.classList || !t.classList.contains('mono')) return;
+      n++; clearTimeout(tm); tm = setTimeout(function () { n = 0; }, 2500);
+      if (n >= 5) { n = 0; if (document.body.classList.contains('adm')) { admDesligar(); toast('Modo administrador desligado'); } else admLigar(); }
+    });
+  })();
+
   function toast(msg) {
     var t = $('toast'); t.textContent = msg; t.classList.add('on');
     setTimeout(function () { t.classList.remove('on'); }, 2600);
@@ -454,6 +495,9 @@
     var av = document.createElement('div'); av.className = 'av'; c.av = av; pintarAvatar(av, f.nome);
     var n = document.createElement('b'); n.textContent = f.nome;
     head.appendChild(av); head.appendChild(n);
+    var del = document.createElement('button'); del.className = 'del'; del.textContent = '🗑 Excluir';
+    del.onclick = function () { excluirAdm(f.id, function () { el.remove(); }); };
+    head.appendChild(del);
 
     var mid = document.createElement('div'); mid.className = 'mid';
     var img = document.createElement('img');
